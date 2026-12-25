@@ -23,6 +23,7 @@
 //
 //	cm init-env -year 2025 -course dat520 -name "Distributed Systems"
 //	cm init-repos
+//	cm init-justfile
 //
 // Managing student repositories:
 //

@@ -45,5 +45,16 @@ If they exist, `Justfile.student` and `.pull_request_template.md` are copied to 
 
 ### Justfile
 
-The [Justfile](Justfile) in this repository is a generic wrapper around `cm` that can be copied to a course repository.
-Add course-specific recipes to `course.just`; it is imported automatically.
+The generic [Justfile](Justfile) wraps the `cm` commands. To set up `cm` and the Justfile in a course repository, run:
+
+```sh
+go mod init -modfile=tools.mod cm
+go get -tool -modfile=tools.mod github.com/quickfeed/cm
+go tool -modfile=tools.mod cm init-justfile
+```
+
+Course-specific recipes belong in `course.just`, which is imported automatically and never changed by `cm`.
+If the course already has a different Justfile, `cm init-justfile` lists the recipes that are missing from the generic one.
+Move those to keep to `course.just`, commit, and run `cm init-justfile -force` to replace the Justfile.
+
+`just update-cm` updates both `cm` and the Justfile.

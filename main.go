@@ -9,6 +9,7 @@ import (
 
 const (
 	initEnvCmd            = "init-env"
+	initJustfileCmd       = "init-justfile"
 	initReposCmd          = "init-repos"
 	listReposCmd          = "list-repos"
 	cloneRepoCmd          = "clone-repo"
@@ -41,6 +42,11 @@ func getCommands() map[string]Command {
 			Description: "Initialize environment variables for the course",
 			FlagUsage:   "-year <year> -name <course-name> [-course <course-code>] [-discord-join-url <url>] [-bot-user <username>]",
 			Function:    initEnv,
+		},
+		initJustfileCmd: {
+			Description: "Create or replace the generic Justfile in the course repository",
+			FlagUsage:   "[-force]",
+			Function:    initJustfile,
 		},
 		initReposCmd: {
 			Description: "Initialize course repositories (assignments, website, tests)",
