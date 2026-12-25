@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"flag"
@@ -16,26 +17,42 @@ import (
 
 func addLintCheckers(args []string) {
 	fs := flag.NewFlagSet(addLintCheckersCmd, flag.ExitOnError)
-	var labs string
-	fs.StringVar(&labs, "labs", "", "Lab folders to add linter tests to (space separated)")
+	labsFlag := fs.String("labs", "", labsFlagUsage)
 
 	if err := fs.Parse(args); err != nil {
 		exitErr(err, "Error parsing flags")
 	}
-	for dir := range strings.SplitSeq(labs, " ") {
+	labs, err := labsFromFlag(*labsFlag)
+	if err != nil {
+		exitErr(err, "Error selecting labs")
+	}
+	if err := generateLintCheckers(labs); err != nil {
+		exitErr(err, "Error generating linter test")
+	}
+}
+
+// generateLintCheckers adds or updates the linter_qf_test.go file in the given labs.
+func generateLintCheckers(labs []string) error {
+	for _, lab := range labs {
+		dir := labPath(lab)
 		if isLintDisabled(dir) {
-			fmt.Printf("Skipping %s (lint disabled in assignment.json)\n", dir)
+			fmt.Printf("Skipping %s (lint disabled in assignment.json)\n", lab)
 			continue
 		}
-		if !hasNonTestGoFiles(dir) {
-			fmt.Printf("Skipping %s (no non-test Go files found)\n", dir)
+		hasGoFiles, err := hasNonTestGoFiles(lab)
+		if err != nil {
+			return err
+		}
+		if !hasGoFiles {
+			fmt.Printf("Skipping %s (no non-test Go files found)\n", lab)
 			continue
 		}
 		fmt.Printf("Updating %q in %s\n", lintFile, courseRepoPath(dir))
 		if err := generateGoFromTemplate(dir, lintFile, lintTmplFile, linterTmplFS); err != nil {
-			exitErr(err, "Error generating linter test")
+			return err
 		}
 	}
+	return nil
 }
 
 // Assignment represents the structure of assignment.json file
@@ -61,28 +78,13 @@ func isLintDisabled(dir string) bool {
 	return assignment.DisableLint
 }
 
-// hasNonTestGoFiles checks if the given directory or its subdirectories contain any non-test Go files.
-// Returns true if at least one .go file is found that doesn't end with "_test.go".
-func hasNonTestGoFiles(dir string) bool {
-	var found bool
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil // continue walking even if there's an error with a specific file/dir
-		}
-		if d.IsDir() {
-			return nil // continue into subdirectories
-		}
-		name := d.Name()
-		if filepath.Ext(name) == ".go" && !strings.HasSuffix(name, "_test.go") {
-			found = true
-			return filepath.SkipAll // stop walking once we find a non-test Go file
-		}
-		return nil
+// hasNonTestGoFiles returns true if the given lab contains at least one .go file
+// that doesn't end with "_test.go", ignoring directories not searched by labFiles.
+func hasNonTestGoFiles(lab string) (bool, error) {
+	files, err := labFiles(lab, func(name string) bool {
+		return filepath.Ext(name) == ".go" && !strings.HasSuffix(name, "_test.go")
 	})
-	if err != nil {
-		return false
-	}
-	return found
+	return len(files) > 0, err
 }
 
 type GoTemplateConfig struct {
@@ -107,33 +109,37 @@ func firstPathElem(path string) string {
 }
 
 func generateGoFromTemplate(dir, file, tmplFile string, tmplFS fs.FS) error {
-	path := filepath.Join(dir, file)
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
 	tmpl, err := template.ParseFS(tmplFS, tmplFile)
 	if err != nil {
 		return err
 	}
-	config := &GoTemplateConfig{
-		Package: packageName(dir),
-		Lab:     firstPathElem(dir),
+	relDir, err := filepath.Rel(gitRoot, dir)
+	if err != nil {
+		return err
 	}
-	return tmpl.Execute(f, config)
+	config := &GoTemplateConfig{
+		Package: packageName(dir, file),
+		Lab:     firstPathElem(relDir),
+	}
+	var b bytes.Buffer
+	if err := tmpl.Execute(&b, config); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, file), b.Bytes(), 0o644)
 }
 
-// packageName returns the package name of the first Go file in the given directory.
+// packageName returns the package name of the first Go file in the given directory,
+// ignoring the generated file, since it may have an outdated package name.
 // If no Go files are found, the base directory name is returned.
 // If the directory name starts with a number, it's prefixed with "lab".
-func packageName(dir string) string {
+func packageName(dir, generatedFile string) string {
 	noPkg := ensureValidPackageName(filepath.Base(dir))
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return noPkg
 	}
 	for _, entry := range entries {
-		if filepath.Ext(entry.Name()) == ".go" {
+		if filepath.Ext(entry.Name()) == ".go" && entry.Name() != generatedFile {
 			filePath := filepath.Join(dir, entry.Name())
 			fset := token.NewFileSet()
 			// parse only the package clause of the file

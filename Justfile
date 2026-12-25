@@ -32,7 +32,7 @@ cm := "go tool -modfile=tools.mod cm"
 
 # Update the README.md files for all labs based on readme_tmpl.md files.
 @readme:
-    {{cm}} gen-readme
+    {{cm}} gen-readme -labs all
 
 # Clone the username-labs repository to the $dest directory, where username is
 # the GitHub username of the user running the command.
@@ -83,9 +83,7 @@ cm := "go tool -modfile=tools.mod cm"
 @tests +lab: && (msg "tests")
     echo "Syncing {{lab}} tests to {{dest}}/tests/"
     go mod tidy
-    {{cm}} add-main-tests
-    {{cm}} add-lint-checkers -labs "{{lab}}"
-    {{cm}} gen-tests-json -view -labs "{{lab}}"
+    {{cm}} gen-tests -view -labs "{{lab}}"
     # Sync shared files from internal to tests (using bsync to avoid deleting lab folders)
     {{bsync}} --filter='dir-merge /.rsync-filter-tests' . {{dest}}/tests
     # Sync lab-specific files (using rsync which will delete files no longer in the source folder)
