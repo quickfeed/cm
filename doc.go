@@ -21,7 +21,7 @@
 //
 // Setting up a new course:
 //
-//	cm init-env -year 2025 -course dat520 -name "Distributed Systems"
+//	cm init-env -year 2025 -course dat520 -course-name "Distributed Systems"
 //	cm init-repos
 //	cm init-justfile
 //
@@ -59,7 +59,7 @@
 //
 //	YEAR - Course year (e.g., 2025)
 //	COURSE - Course code (e.g., dat520)
-//	NAME - Course name (e.g., "Distributed Systems")
+//	COURSE_NAME - Course name (e.g., "Distributed Systems")
 //	COURSE_ORG - GitHub organization (defaults to COURSE-YEAR)
 //	WEBSITE_REPO - Website repository name (defaults to COURSE.github.io)
 //	BOT_USER - Help bot username (defaults to "helpbot")

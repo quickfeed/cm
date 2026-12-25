@@ -7,19 +7,16 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
-
-var hardcodedEnvMap = map[string]string{
-	"GOPRIVATE": "github.com/quickfeed/cm",
-}
 
 // initEnv initializes the environment variables for the course.
 // The environment variables are saved to a .env file in the root of the git repository.
 //
 // Run with the following command:
 //
-//	cm init-env -year 2025 -course dat520 -name "Distributed Systems"
+//	cm init-env -year 2025 -course dat520 -course-name "Distributed Systems"
 func initEnv(args []string) {
 	fs := flag.NewFlagSet(initEnvCmd, flag.ExitOnError)
 	var (
@@ -31,7 +28,7 @@ func initEnv(args []string) {
 		websiteRepo    string
 	)
 	fs.IntVar(&year, "year", 0, "Course year (required)")
-	fs.StringVar(&courseName, "name", "", "Course name (required)")
+	fs.StringVar(&courseName, "course-name", "", "Course name (required)")
 	fs.StringVar(&course, "course", "", "Course code (default: git repo name)")
 	fs.StringVar(&discordJoinURL, "discord-join-url", "", "Discord join URL")
 	fs.StringVar(&botUser, "bot-user", "", "Help bot user (default: helpbot)")
@@ -55,7 +52,6 @@ func initEnv(args []string) {
 	// set environment variables to be saved to .env file
 	env := make(map[string]string)
 	// set the required environment variables
-	maps.Copy(env, hardcodedEnvMap)
 	fs.VisitAll(func(f *flag.Flag) {
 		envName := toEnvKey(f.Name)
 		envValue := toEnvValue(f.Value.String())
@@ -100,8 +96,9 @@ func saveEnv(env map[string]string) error {
 
 	fmt.Printf("Saving environment variables to %s\n", lastDirFile(envFile))
 
-	for k, v := range env {
-		_, err = fmt.Fprintf(file, "%s=%s\n", k, v)
+	// sort the variables so that WEBSITE_REPO, which refers to $COURSE, comes after COURSE
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		_, err = fmt.Fprintf(file, "%s=%s\n", k, env[k])
 		if err != nil {
 			return err
 		}
@@ -117,6 +114,10 @@ func exists(filename string) bool {
 // loadEnv loads environment variables from the .env file.
 // Each variable's value is expanded with existing variables from the environment.
 // It will not override a variable that already exists in the environment.
+//
+// The course name was previously saved in the NAME variable, which is still accepted,
+// but only from the .env file. It is not read from the environment, since some
+// systems use it for other purposes; WSL sets it to the name of the computer.
 func loadEnv() error {
 	envFile := envFilePath()
 	if err := load(envFile); err != nil {
@@ -135,6 +136,7 @@ func load(filename string) error {
 	}
 	fmt.Printf("Loading environment variables from %s\n", filename)
 
+	var legacyName string
 	for line := range strings.Lines(string(b)) {
 		if ignore(line) {
 			continue
@@ -144,14 +146,29 @@ func load(filename string) error {
 			continue
 		}
 		k := strings.TrimSpace(key)
+		if k == "NAME" {
+			legacyName = envFileValue(val)
+			continue
+		}
 		if os.Getenv(k) != "" {
 			// Ignore .env entries already set in the environment.
 			continue
 		}
-		val = os.ExpandEnv(strings.Trim(strings.TrimSpace(val), `"`))
-		os.Setenv(k, val)
+		os.Setenv(k, envFileValue(val))
+	}
+	if legacyName != "" {
+		fmt.Printf("Warning: NAME is deprecated; rename it to COURSE_NAME in %s\n", filename)
+		if name() == "" {
+			os.Setenv("COURSE_NAME", legacyName)
+		}
 	}
 	return nil
+}
+
+// envFileValue returns the value of a variable in the .env file,
+// without quotes and with other variables expanded.
+func envFileValue(val string) string {
+	return os.ExpandEnv(strings.Trim(strings.TrimSpace(val), `"`))
 }
 
 // ignore returns true if the line is empty or a comment.
@@ -161,7 +178,7 @@ func ignore(line string) bool {
 }
 
 func checkRequiredEnv() error {
-	for _, key := range []string{"YEAR", "COURSE", "NAME"} {
+	for _, key := range []string{"YEAR", "COURSE", "COURSE_NAME"} {
 		if os.Getenv(key) == "" {
 			return fmt.Errorf("required environment variable $%s not set", key)
 		}
@@ -183,7 +200,7 @@ func course() string {
 }
 
 func name() string {
-	return os.Getenv("NAME")
+	return os.Getenv("COURSE_NAME")
 }
 
 func year() string {
