@@ -159,11 +159,11 @@ func (s *syncer) syncRepo(repo string, labs []string) error {
 	}
 	fmt.Printf("Syncing %s -> %s\n", strings.Join(append([]string{repo}, labs...), " "), dest)
 
-	args, err := s.rsyncArgs(repo, labs)
+	excluded, err := excludedDirs(repo, labs)
 	if err != nil {
 		return err
 	}
-	if err := runCommand(gitRoot, args...); err != nil {
+	if err := runCommand(gitRoot, s.rsyncArgs(repo, labs, excluded)...); err != nil {
 		return err
 	}
 	if repo == "assignments" {
@@ -178,12 +178,7 @@ func (s *syncer) syncRepo(repo string, labs []string) error {
 	}
 
 	if repo == "assignments" || repo == "website" {
-		if err := replaceTags(dest); err != nil {
-			return err
-		}
-	}
-	if repo == "assignments" {
-		if err := walkRepo(dest); err != nil {
+		if err := replaceSyncedTags(repo, excluded); err != nil {
 			return err
 		}
 	}
@@ -199,31 +194,44 @@ func (s *syncer) syncRepo(repo string, labs []string) error {
 	return nil
 }
 
-// rsyncArgs returns the rsync command to sync the given repository.
-//
-// For assignments and tests, the selected labs are synced along with files shared by
-// all labs. All other labs are excluded, which also protects them from being deleted
-// in the destination. The same holds for directories that only exist in the destination,
-// since these may be labs that have been removed from the course repository.
-// These rules take precedence over the rules in the filter file.
-func (s *syncer) rsyncArgs(repo string, labs []string) ([]string, error) {
+// replaceSyncedTags replaces the course tags in the given destination repository,
+// and removes solution build tags from assignments. It skips the excluded directories.
+func replaceSyncedTags(repo string, excluded []string) error {
 	dest := repoPath(repo)
-	args := []string{"rsync", "--itemize-changes", "--prune-empty-dirs", "--delete", "--exclude=.git"}
-	if s.dryRun {
-		args = append(args, "--dry-run")
+	entries, err := os.ReadDir(dest)
+	if err != nil {
+		return err
 	}
-	filter := "--filter=merge " + filterFile(repo)
-	if repo == "website" {
-		return append(args, "-av", filter, "website/", dest+"/"), nil
+	for _, entry := range entries {
+		if entry.Name() == ".git" || slices.Contains(excluded, entry.Name()) {
+			continue
+		}
+		path := filepath.Join(dest, entry.Name())
+		if err := replaceTags(path); err != nil {
+			return err
+		}
+		if repo == "assignments" {
+			if err := walkRepo(path); err != nil {
+				return err
+			}
+		}
 	}
+	return nil
+}
 
-	for _, lab := range labs {
-		args = append(args, "--include=/"+lab+"/")
+// excludedDirs returns the top-level directories that must be left unchanged in the
+// given destination repository. These are the labs that are not selected. Directories
+// that only exist in the destination are also included, since these may be labs that
+// have been removed from the course repository.
+func excludedDirs(repo string, labs []string) ([]string, error) {
+	if repo == "website" {
+		return nil, nil
 	}
 	excluded, err := labDirs(gitRoot)
 	if err != nil {
 		return nil, err
 	}
+	dest := repoPath(repo)
 	entries, err := os.ReadDir(dest)
 	if err != nil {
 		return nil, err
@@ -241,12 +249,33 @@ func (s *syncer) rsyncArgs(repo string, labs []string) ([]string, error) {
 		}
 	}
 	slices.Sort(excluded)
-	for _, name := range slices.Compact(excluded) {
-		if !slices.Contains(labs, name) {
-			args = append(args, "--exclude=/"+name+"/")
-		}
+	return slices.DeleteFunc(slices.Compact(excluded), func(name string) bool {
+		return slices.Contains(labs, name)
+	}), nil
+}
+
+// rsyncArgs returns the rsync command to sync the given repository.
+//
+// For assignments and tests, the selected labs are synced along with files shared by
+// all labs. The excluded directories are neither synced nor deleted. These rules take
+// precedence over the rules in the filter file.
+func (s *syncer) rsyncArgs(repo string, labs, excluded []string) []string {
+	dest := repoPath(repo)
+	args := []string{"rsync", "--itemize-changes", "--prune-empty-dirs", "--delete", "--exclude=.git"}
+	if s.dryRun {
+		args = append(args, "--dry-run")
 	}
-	return append(args, "-rtv", filter, "./", dest+"/"), nil
+	filter := "--filter=merge " + filterFile(repo)
+	if repo == "website" {
+		return append(args, "-av", filter, "website/", dest+"/")
+	}
+	for _, lab := range labs {
+		args = append(args, "--include=/"+lab+"/")
+	}
+	for _, name := range excluded {
+		args = append(args, "--exclude=/"+name+"/")
+	}
+	return append(args, "-rtv", filter, "./", dest+"/")
 }
 
 // copyFile copies src to dst, unless src does not exist or dst is up to date.

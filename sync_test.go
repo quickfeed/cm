@@ -58,7 +58,8 @@ func setupSync(t *testing.T) string {
 	}
 	writeFiles(t, yearDir, map[string]string{
 		"assignments/1bank/removed.go": "package bank\n",
-		"assignments/3paxos/paxos.go":  "published\n",
+		"assignments/3paxos/paxos.go":  "//go:build !solution\n\npublished\n",
+		"assignments/3paxos/README.md": "COURSE_NAME\n",
 		// no assignment.json, and no longer in the course repository
 		"assignments/2archived/x.go": "package x\n",
 		"tests/3paxos/paxos.go":      "published\n",
@@ -84,6 +85,7 @@ func TestSync(t *testing.T) {
 		"assignments/1bank/old/old.go",
 		"assignments/1bank/plain/plain_test.go",
 		"assignments/2archived/x.go",
+		"assignments/3paxos/README.md",
 		"assignments/3paxos/paxos.go",
 		"assignments/Justfile",
 		"assignments/go.mod",
@@ -95,12 +97,14 @@ func TestSync(t *testing.T) {
 		t.Errorf("files = %q, want prefix %q", names, want)
 	}
 	for name, content := range map[string]string{
-		"assignments/1bank/bank.go":   "package bank\n",
-		"assignments/3paxos/paxos.go": "published\n",
-		"assignments/Justfile":        "student\n",
-		"assignments/shared/doc.md":   "dat520-2026\n",
-		"tests/3paxos/paxos.go":       "published\n",
-		"website/index.md":            "Distributed Systems\n",
+		"assignments/1bank/bank.go": "package bank\n",
+		// labs that are not selected must not be changed
+		"assignments/3paxos/paxos.go":  "//go:build !solution\n\npublished\n",
+		"assignments/3paxos/README.md": "COURSE_NAME\n",
+		"assignments/Justfile":         "student\n",
+		"assignments/shared/doc.md":    "dat520-2026\n",
+		"tests/3paxos/paxos.go":        "published\n",
+		"website/index.md":             "Distributed Systems\n",
 	} {
 		if got[name] != content {
 			t.Errorf("%s = %q, want %q", name, got[name], content)
