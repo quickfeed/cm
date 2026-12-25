@@ -1,117 +1,70 @@
+# Generic Justfile for QuickFeed courses. Copy it to the root of the course repository
+# and keep course-specific recipes in course.just, which is imported if it exists.
+# Settings for the course are in .env. Recipes with labs accept one or more labs, or "all".
 set dotenv-load
+set positional-arguments
 
-# Variables
-dest  := "../$YEAR"
-username := `gh auth status 2>/dev/null | awk '/Logged in to/ {print $(NF-1)}'`
-rsync := "rsync --prune-empty-dirs -av --itemize-changes --delete --exclude=.git"
-bsync := "rsync --prune-empty-dirs -av --itemize-changes"
+import? 'course.just'
+
 cm := "go tool -modfile=tools.mod cm"
 
 [private]
 @default:
     just --list
 
-# Set up the cm tool for a new course using a dedicated tools.mod file.
-# This is a one-time operation. The tools.mod file is used to manage
-# the cm tool version separately from the main go.mod file.
+# Set up the cm tool in a dedicated tools.mod file. Do only once.
 @setup:
     go mod init -modfile=tools.mod cm
     go get -tool -modfile=tools.mod github.com/quickfeed/cm
 
-# Update the cm tool to the latest version
+# Update the cm tool to the latest version.
 @update-cm:
     go get -tool -modfile=tools.mod github.com/quickfeed/cm@latest
 
-# Create .env file for the course. Do only once and commit the file to git and edit it as needed.
-@env:
-    {{cm}} init-env --year 2025 --course dat515 --name "Cloud Computing" --discord-join-url "https://discord.gg/abc123" --bot-user "dat515-helpbot"
+# Install the required tools.
+@tools:
+    brew install gh golangci-lint just rsync
 
-# Initialize the course repositories based on the .env file.
+# Create the .env file, e.g.: just env -year 2026 -course dat520 -name "Distributed Systems"
+@env +flags:
+    {{cm}} init-env "$@"
+
+# Initialize the per-year repositories based on the .env file.
 @init:
     {{cm}} init-repos
 
-# Update the README.md files for all labs based on readme_tmpl.md files.
-@readme:
-    {{cm}} gen-readme -labs all
-
-# Clone the username-labs repository to the $dest directory, where username is
-# the GitHub username of the user running the command.
-# This is a one-time operation to clone the repository to the correct location.
-# This requires that the username-labs repository exists on GitHub; it should be
-# created by the user on QuickFeed first and left empty.
+# Clone your username-labs repository. It must exist on GitHub and be empty.
 @clone:
     {{cm}} clone-repo -pull
 
-# Install the required tools for the course repository.
-@tools:
-    brew install protobuf gh just tree golangci-lint
+# Clone or update all student and group repositories.
+@clone-all-repos:
+    {{cm}} clone-all-repos
 
-[private]
-@msg target:
-    tree {{dest}}/{{target}}
-    echo ""
-    echo "Manual steps that may be performed next:"
-    echo "  cd {{dest}}/{{target}}"
-    echo "  git status"
-    echo "  git diff"
-    echo "  git add ."
-    echo "  git commit"
-    echo "  git push -u origin main"
+# Generate the README.md files for all labs and the lab plan.
+@readme:
+    {{cm}} gen-readme -labs all
 
-# Sync changes to the website repository.
-@website: && (msg "website")
-    echo "Syncing website repo to {{dest}}/website"
-    go mod tidy
-    {{rsync}} --filter='dir-merge /.rsync-filter-website' website/ {{dest}}/website
-    {{cm}} update-doc-tags -repo website
-    (cd {{dest}}/website && go mod tidy && git status)
+# Generate the linter tests, main tests, and tests.json files.
+@gen-tests +labs:
+    {{cm}} gen-tests -view -labs "$*"
 
-# Sync changes to the assignments repository.
-@assignments +lab: readme && (msg "assignments")
-    echo "Syncing {{lab}} assignments to {{dest}}/assignments/"
-    go mod tidy
-    # Sync shared files from internal to assignments (using bsync to avoid deleting lab folders)
-    {{bsync}} --filter='dir-merge /.rsync-filter-assignments' . {{dest}}/assignments
-    # Sync lab-specific files (using rsync which will delete files no longer in the source folder)
-    {{rsync}} --filter='dir-merge /.rsync-filter-assignments' {{lab}} {{dest}}/assignments
-    (cp go.mod {{dest}}/assignments && cd {{dest}}/assignments && go mod edit -droptool=github.com/quickfeed/cm && go mod tidy)
-    {{cm}} update-doc-tags -repo assignments
-    {{cm}} remove-solution-tags -repo assignments
-    (cd {{dest}}/assignments && go mod tidy && git status)
+# Show what would be synced to the assignments and tests repositories.
+@check-sync +labs:
+    {{cm}} sync -dry-run -assignments -tests "$@"
 
-# Sync changes to the tests repository.
-@tests +lab: && (msg "tests")
-    echo "Syncing {{lab}} tests to {{dest}}/tests/"
-    go mod tidy
-    {{cm}} gen-tests -view -labs "{{lab}}"
-    # Sync shared files from internal to tests (using bsync to avoid deleting lab folders)
-    {{bsync}} --filter='dir-merge /.rsync-filter-tests' . {{dest}}/tests
-    # Sync lab-specific files (using rsync which will delete files no longer in the source folder)
-    {{rsync}} --filter='dir-merge /.rsync-filter-tests' {{lab}} {{dest}}/tests
-    (cd {{dest}}/tests && git status)
+# Generate and sync to the assignments repository.
+@assignments +labs:
+    {{cm}} sync -assignments "$@"
 
-# Sync changes from the per-year website repository back to the website directory.
-@back-website:
-    # Warning: This will overwrite some content in the website directory (use with caution)
-    # TODO: avoid overwriting files with placeholders like COURSE_ORG, COURSE_NAME etc.
-    echo "Syncing {{dest}}/website back to website"
-    {{bsync}} --filter='dir-merge /.rsync-filter-website' {{dest}}/website/ website
-    git status
+# Generate and sync to the tests repository.
+@tests +labs:
+    {{cm}} sync -tests "$@"
 
-# Sync changes from the per-year assignments repository back to the lab folders.
-@back-assignments +lab:
-    # TODO: should probably only back sync .md files
-    echo "Syncing {{dest}}/assignments/{{lab}} back to {{lab}}"
-    {{bsync}} --filter='dir-merge /.rsync-filter-assignments' {{dest}}/assignments/{{lab}}/ {{lab}}
-    git status
+# Generate and sync to the website repository.
+@website *flags:
+    {{cm}} sync -website "$@"
 
-# Sync changes from the per-year tests repository back to the tests directory.
-@back-tests +lab:
-    # TODO: what do we need to sync back?
-    echo "Syncing {{dest}}/tests/{{lab}} back to {{lab}}"
-    {{bsync}} --filter='dir-merge /.rsync-filter-tests' {{dest}}/tests/{{lab}}/ {{lab}}
-    git status
-
-# Check the last updated date in all readme_tmpl.md files.
-@last-updated:
-    find . -name readme_tmpl.md | xargs grep "Last.updated"
+# Copy solution files to your username-labs repository.
+@copy-sol +labs:
+    {{cm}} copy-solutions -labs "$*"
