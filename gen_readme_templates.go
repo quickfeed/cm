@@ -33,10 +33,14 @@ const tocTemplate = `{{- .LabHeader }}
 
 `
 
-const labPlanTemplate = `{{- $assignment := index . 1}}
+const labPlanTemplate = `{{- $assignment := firstAssignment .}}
 {{- $year := $assignment.Year}}
 {{- $course := $assignment.CourseOrg -}}
 # Lab Plan for {{$year}}
+{{- if not .}}
+
+There are no active labs.
+{{else}}
 
 {{- $labs := . }}
 {{- $col1Width := len " Lab " }}
@@ -64,4 +68,5 @@ const labPlanTemplate = `{{- $assignment := index . 1}}
 {{range $index, $a := .}}
 [{{ $a.Order }}]: https://github.com/{{$course}}-{{$year}}/assignments/tree/main/{{ $a.Name }}
 {{- end}}
+{{end -}}
 `

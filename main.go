@@ -9,6 +9,7 @@ import (
 
 const (
 	initEnvCmd            = "init-env"
+	initJustfileCmd       = "init-justfile"
 	initReposCmd          = "init-repos"
 	listReposCmd          = "list-repos"
 	cloneRepoCmd          = "clone-repo"
@@ -16,11 +17,14 @@ const (
 	updateDocTagsCmd      = "update-doc-tags"
 	removeSolutionTagsCmd = "remove-solution-tags"
 	genReadmeCmd          = "gen-readme"
+	genTestsCmd           = "gen-tests"
 	genTestsJSONCmd       = "gen-tests-json"
 	renameLegacyTestsCmd  = "rename-tests"
 	addLintCheckersCmd    = "add-lint-checkers"
 	addMainTestsCmd       = "add-main-tests"
 	convertYamlToJSONCmd  = "convert-yaml-to-json"
+	syncCmd               = "sync"
+	copySolutionsCmd      = "copy-solutions"
 	helpCmd               = "help"
 )
 
@@ -39,8 +43,13 @@ func getCommands() map[string]Command {
 			FlagUsage:   "-year <year> -name <course-name> [-course <course-code>] [-discord-join-url <url>] [-bot-user <username>]",
 			Function:    initEnv,
 		},
+		initJustfileCmd: {
+			Description: "Create or replace the generic Justfile in the course repository",
+			FlagUsage:   "[-force]",
+			Function:    initJustfile,
+		},
 		initReposCmd: {
-			Description: "Initialize course repositories (assignments, info, tests)",
+			Description: "Initialize course repositories (assignments, website, tests)",
 			FlagUsage:   "",
 			Function:    initRepos,
 		},
@@ -61,7 +70,7 @@ func getCommands() map[string]Command {
 		},
 		updateDocTagsCmd: {
 			Description: "Update documentation tags in markdown files",
-			FlagUsage:   "-repo <assignments|tests|info>",
+			FlagUsage:   "-repo <assignments|tests|website>",
 			Function:    updateDocTags,
 		},
 		removeSolutionTagsCmd: {
@@ -71,12 +80,17 @@ func getCommands() map[string]Command {
 		},
 		genReadmeCmd: {
 			Description: "Generate README.md files from readme_tmpl.md templates",
-			FlagUsage:   "",
+			FlagUsage:   `[-labs "<lab1> <lab2>"|all]`,
 			Function:    genReadme,
+		},
+		genTestsCmd: {
+			Description: "Generate linter tests, main tests, and tests.json files for labs",
+			FlagUsage:   `[-view] -labs "<lab1> <lab2>"|all`,
+			Function:    genTests,
 		},
 		genTestsJSONCmd: {
 			Description: "Generate tests.json files for lab assignments",
-			FlagUsage:   "[-view] -labs <lab1>",
+			FlagUsage:   `[-view] -labs "<lab1> <lab2>"|all`,
 			Function:    genTestsJSON,
 		},
 		renameLegacyTestsCmd: {
@@ -86,18 +100,28 @@ func getCommands() map[string]Command {
 		},
 		addLintCheckersCmd: {
 			Description: "Add linter test files to specified lab folder",
-			FlagUsage:   "-labs <lab1>",
+			FlagUsage:   `-labs "<lab1> <lab2>"|all`,
 			Function:    addLintCheckers,
 		},
 		addMainTestsCmd: {
 			Description: "Add main test files to directories with existing test files",
-			FlagUsage:   "",
+			FlagUsage:   `[-labs "<lab1> <lab2>"|all]`,
 			Function:    addMainTests,
 		},
 		convertYamlToJSONCmd: {
 			Description: "Convert assignment.yml/yaml files to assignment.json",
 			FlagUsage:   "",
 			Function:    convertYamlToJSON,
+		},
+		syncCmd: {
+			Description: "Generate and sync labs and website to the per-year repositories",
+			FlagUsage:   "[-dry-run] [-no-gen] -assignments|-tests|-website [<lab1> <lab2>|all]",
+			Function:    syncRepos,
+		},
+		copySolutionsCmd: {
+			Description: "Copy solution files to a student repository",
+			FlagUsage:   `-labs "<lab1> <lab2>"|all [-repo <repo-name>]`,
+			Function:    copySolutions,
 		},
 		helpCmd: {
 			Description: "Show help for commands",

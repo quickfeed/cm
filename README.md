@@ -1,204 +1,125 @@
-# Course Management Tool (cm)
+# Course Management Tool
 
-The `cm` (course management) tool is a command-line utility designed for QuickFeed instructors to manage course repositories, assignments, and student repositories. It provides commands for initializing course environments, managing repositories, generating documentation, and maintaining course materials.
+`cm` helps teaching staff manage [QuickFeed](https://github.com/quickfeed/quickfeed) courses.
+Everything is kept in one private course repository: handouts, solutions, tests, and the website.
+`cm` generates the derived files and syncs the right parts to the repositories used by students and QuickFeed.
 
-## Table of Contents
-
-- [Installation](#installation)
-- [Prerequisites](#prerequisites)
-- [Initial Setup](#initial-setup)
-- [Common Workflows](#common-workflows)
-- [Environment Variables](#environment-variables)
-- [Repository Structure](#repository-structure)
-- [Available Commands](#available-commands)
-- [Troubleshooting](#troubleshooting)
-
-## Installation
-
-To install the `cm` tool:
-
-```bash
-go install github.com/quickfeed/cm@latest
+```text
+dat520/                       # course repository
+├── .env                      # course settings
+├── .rsync-filter-<repo>      # files to sync to each repository
+├── lab1/
+│   ├── assignment.json
+│   ├── readme_tmpl.md        # README.md is generated from this
+│   ├── hello.go              # handout, with //go:build !solution
+│   ├── hello_sol.go          # solution, with //go:build solution
+│   └── hello_qf_test.go      # QuickFeed tests
+└── website/
+2026/                         # per-year repositories
+├── assignments/
+├── tests/
+├── website/
+└── student-repos/
 ```
 
-## Prerequisites
+## Setup
 
-The following tools are required for working with the `cm` tool:
+You need Go, `rsync`, the [GitHub CLI](https://cli.github.com), and SSH access to GitHub.
+In the course repository, run:
 
-- **Go** (1.24 or later) - for running the `cm` tool
-- **GitHub CLI (`gh`)** - for GitHub authentication and API access
+```sh
+go mod init dat520  # unless there is a go.mod file
+go mod init -modfile=tools.mod cm
+go get -tool -modfile=tools.mod github.com/quickfeed/cm
+alias cm="go tool -modfile=tools.mod cm"
 
-## Initial Setup
-
-### Step 1: Create Environment Configuration
-
-Initialize the `.env` file with your course information:
-
-```bash
-cm init-env -year 2025 -course dat520 -name "Distributed Systems"
-```
-
-The `.env` file will contain required environment variables like `YEAR`, `COURSE`, `NAME`, and optionally `DISCORD_JOIN_URL` and `BOT_USER`.
-
-**Important:** Commit the `.env` file to your repository and update it as needed for your course.
-
-### Step 2: Initialize Course Repositories
-
-Create the necessary course repositories on GitHub:
-
-```bash
+cm init-env -year 2026 -course dat520 -name "Distributed Systems"
 cm init-repos
+cm init-justfile    # optional
 ```
 
-This will create three repositories in your course organization:
-- `assignments` - Published assignments for students
-- `info` - Course information and documentation
-- `tests` - Test files for assignments
+This pins the version of `cm` in `tools.mod`; commit it along with `.env`.
+`init-repos` sets up the per-year repositories locally, with the course's GitHub organization as remote.
 
-## Common Workflows
+### Settings
 
-### Setting Up a New Course
+| Variable in `.env` | Description                                      | Default             |
+| ------------------ | ------------------------------------------------ | ------------------- |
+| `YEAR`             | Course year                                      | required            |
+| `COURSE`           | Course code                                      | required            |
+| `NAME`             | Course name                                      | required            |
+| `COURSE_ORG`       | GitHub organization                              | `$COURSE-$YEAR`     |
+| `WEBSITE_REPO`     | Website repository in the `$COURSE` organization | `$COURSE.github.io` |
+| `BOT_USER`         | Help bot username                                | `helpbot`           |
+| `DISCORD_JOIN_URL` | Discord invitation                               |                     |
+| `LAB_PATTERN`      | Names of active labs, e.g., `[1-9]*`             | `*`                 |
 
-```bash
-cm init-env -year 2025 -course dat520 -name "Distributed Systems"
-cm init-repos
+Variables that are already set in the environment take precedence over `.env`.
+
+## Publishing labs and website
+
+```sh
+cm sync -dry-run -assignments -tests lab1   # show what would be synced
+cm sync -assignments lab1 lab2
+cm sync -tests all
+cm sync -website
 ```
 
-### Managing Student Repositories
+| Repository    | Generated before syncing               | Changed after syncing                        |
+| ------------- | -------------------------------------- | -------------------------------------------- |
+| `assignments` | `README.md`                            | Placeholders replaced, solution tags removed |
+| `tests`       | Linter tests, main tests, `tests.json` |                                              |
+| `website`     | `lab-plan.md`                          | Placeholders replaced                        |
 
-```bash
-# List all student repositories
+- A lab is a top-level directory with an `assignment.json` file; `all` selects every active lab.
+- The generated tests use QuickFeed's kit; run `go get github.com/quickfeed/quickfeed/kit` once to add it.
+- Nothing is synced if a lab is unknown or its tests don't compile. Other labs are left untouched.
+- `cm` doesn't commit. Review, commit, and push from the per-year repository.
+- Use `-no-gen` to skip the generators.
+- `Justfile.student` and `.pull_request_template.md`, if present, are copied to `Justfile` and `.github/pull_request_template.md` in `assignments`.
+
+These placeholders can be used in Markdown and HTML files:
+`COURSE_CODE`, `COURSE_NAME`, `COURSE_ORG`, `WEBSITE_REPO`, `BOT_USER`, and `DISCORD_JOIN_URL`.
+
+### Filter files
+
+`.rsync-filter-assignments`, `.rsync-filter-tests`, and `.rsync-filter-website` select the files to sync, using rsync's [filter rules](https://download.samba.org/pub/rsync/rsync.1#FILTER_RULES).
+They are required, since a missing rule could publish solutions.
+For example, `.rsync-filter-assignments` could be:
+
+```text
+- .*
+- *_sol.*
+- *_sol_test.go
+- *_qf_test.go
+- readme_tmpl.md
+- tests.json
+- /Justfile*
+- /tools.*
+- /website/
+```
+
+Don't add rules for selecting labs; `cm sync` handles that.
+Excluded files are never deleted from the per-year repository.
+
+## Student repositories
+
+```sh
 cm list-repos
-
-# Clone a specific student repository
-cm clone-repo -repo username-labs
-
-# Clone all student repositories
-cm clone-all-repos
+cm clone-all-repos                  # clone or update all, in student-repos
+cm clone-repo -repo username-labs   # clone one
+cm clone-repo -pull                 # clone your own, and pull the assignments
+cm copy-solutions -labs lab1        # copy solutions to your own
 ```
 
-### Generating Course Materials
+## Justfile
 
-```bash
-# Generate README.md files for all labs
-cm gen-readme
+`cm init-justfile` creates a [Justfile](Justfile) with short recipes for the commands above, e.g., `just tests lab1`.
+Add your own recipes to `course.just`, not to the Justfile, since `just update-cm` updates `cm` and replaces the Justfile.
 
-# Generate tests.json for specific labs
-cm gen-tests-json -labs lab1
+To replace an existing Justfile, run `cm init-justfile` to list the recipes that would be lost, move those you need to `course.just`, commit, and run `cm init-justfile -force`.
 
-# Update documentation tags in repositories
-cm update-doc-tags -repo assignments
-```
+## Other commands
 
-## Environment Variables
-
-The `cm` tool uses environment variables stored in a `.env` file in the repository root. These are typically set up using the `cm init-env` command:
-
-| Variable | Description | Required | Default |
-|----------|-------------|----------|---------|
-| `YEAR` | Course year (e.g., 2025) | Yes | - |
-| `COURSE` | Course code (e.g., dat520) | Yes | - |
-| `NAME` | Course name (e.g., "Distributed Systems") | Yes | - |
-| `COURSE_ORG` | GitHub organization name | No | `{COURSE}-{YEAR}` |
-| `BOT_USER` | Help bot username | No | `helpbot` |
-| `DISCORD_JOIN_URL` | Discord server join URL | No | - |
-
-## Repository Structure
-
-The `cm` tool expects a specific repository structure:
-
-```
-<course-repo>/           # Main course repository (internal)
-├── .env                 # Environment variables
-├── assignments/         # Assignment templates
-├── info/                # Course information templates
-├── tests/               # Test file templates
-└── <year>/              # Year-specific published repositories
-    ├── assignments/     # Published assignments (public/student-facing)
-    ├── info/            # Published course info (public/student-facing)
-    ├── tests/           # Published tests (public/student-facing)
-    └── student-repos/   # Cloned student repositories
-```
-
-**Note:** The main course repository contains templates and internal materials, while the `<year>/` subdirectories contain published, student-facing materials.
-
-## Available Commands
-
-Use `cm help` to see all available commands, or `cm help <command>` for detailed help on a specific command.
-
-| Command | Description |
-|---------|-------------|
-| `init-env` | Initialize environment variables for the course |
-| `init-repos` | Initialize course repositories (assignments, info, tests) |
-| `list-repos` | List all student and group repositories |
-| `clone-repo` | Clone a specified repository or current user's repository |
-| `clone-all-repos` | Clone all student and group repositories |
-| `gen-readme` | Generate README.md files from readme_tmpl.md templates |
-| `gen-tests-json` | Generate tests.json files for lab assignments |
-| `update-doc-tags` | Update documentation tags in markdown files |
-| `remove-solution-tags` | Remove solution build tags from Go files |
-| `rename-tests` | Rename legacy `*_ag_test.go` files to `*_qf_test.go` |
-| `add-lint-checkers` | Add linter test files to specified lab folder |
-| `add-main-tests` | Add main test files to directories with existing test files |
-| `convert-yaml-to-json` | Convert assignment.yml/yaml files to assignment.json |
-
-### Example Usage
-
-```bash
-# Initialize environment
-cm init-env -year 2025 -course dat520 -name "Distributed Systems"
-
-# List repositories in your course organization
-cm list-repos
-
-# Generate README files
-cm gen-readme
-
-# Generate tests.json for multiple labs
-cm gen-tests-json -labs "lab1 lab2 lab3"
-
-# Update documentation tags
-cm update-doc-tags -repo assignments
-```
-
-## Troubleshooting
-
-### GitHub Authentication
-
-Ensure you're authenticated with the GitHub CLI:
-
-```bash
-gh auth login
-gh auth status
-```
-
-### Missing .env File
-
-If commands fail with missing environment variables:
-
-```bash
-# Create the .env file
-cm init-env -year 2025 -course dat520 -name "Distributed Systems"
-
-# Verify the file was created
-cat .env
-```
-
-### Permission Issues
-
-If you get permission errors when initializing repositories, ensure:
-- You have admin access to the GitHub organization
-- The organization name matches your `COURSE_ORG` environment variable
-- You're authenticated with GitHub CLI (`gh auth status`)
-
-### Tool Version Issues
-
-To update to the latest version of the cm tool:
-
-```bash
-go install github.com/quickfeed/cm@latest
-```
-
----
-
-For more information, see the [QuickFeed documentation](https://github.com/quickfeed/quickfeed).
+`cm sync` runs the generators for you, but they can also be run separately, e.g., `cm gen-readme -labs all` or `cm gen-tests -labs "lab1 lab2"`.
+Run `cm help` to list all commands, and `cm help <command>` for usage.

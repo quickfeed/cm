@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"fmt"
 	"maps"
 	"os"
@@ -24,9 +25,40 @@ type LabHeader struct {
 	ToC       []string
 }
 
-func genReadme(_ []string) {
+// genReadme generates README.md files from readme_tmpl.md files in the selected labs,
+// or in the entire course repository if the -labs flag is omitted. The lab plan always
+// lists all active labs, also when only some of the labs are selected.
+//
+// Run with the following command:
+//
+//	cm gen-readme [-labs "lab1 lab2"]
+func genReadme(args []string) {
 	if err := loadEnv(); err != nil {
 		exitErr(err, "Error loading environment variables")
+	}
+
+	fs := flag.NewFlagSet(genReadmeCmd, flag.ExitOnError)
+	labsFlag := fs.String("labs", "", labsFlagUsage+" (default: entire repository)")
+	if err := fs.Parse(args); err != nil {
+		exitErr(err, "Error parsing flags")
+	}
+	if isFlagSet(fs, "labs") {
+		labs, err := resolveLabs([]string{*labsFlag})
+		if err != nil {
+			exitErr(err, "Error selecting labs")
+		}
+		// check all active labs before writing any files
+		plan, err := planAssignments()
+		if err != nil {
+			exitErr(err, "Error preparing lab plan")
+		}
+		if err := generateLabReadmes(labs); err != nil {
+			exitErr(err, "Error generating README.md files")
+		}
+		if err := writeLabPlan(plan); err != nil {
+			exitErr(err, "Error writing lab-plan.md")
+		}
+		return
 	}
 
 	labs, err := findLabsWithReadmeTmpl(gitRoot)
@@ -34,12 +66,63 @@ func genReadme(_ []string) {
 		exitErr(err, "Error finding labs with readme_tmpl.md files")
 	}
 	assignments := generateReadme(gitRoot, labs)
-
-	labPlan := mustExecute(parseTemplate("labplan", labPlanTemplate), assignments)
-	err = os.WriteFile(filepath.Join(gitRoot, "info", "lab-plan.md"), []byte(labPlan), 0o644)
-	if err != nil {
+	if err := writeLabPlan(assignments); err != nil {
 		exitErr(err, "Error writing lab-plan.md")
 	}
+}
+
+// generateLabReadmes generates the README.md files for the given labs.
+func generateLabReadmes(labs []string) error {
+	templates := make(map[string][]string)
+	for _, lab := range labs {
+		files, err := readmeTemplates(lab)
+		if err != nil {
+			return err
+		}
+		templates[labPath(lab)] = files
+	}
+	generateReadme(gitRoot, templates)
+	return nil
+}
+
+func readmeTemplates(lab string) ([]string, error) {
+	return labFiles(lab, func(name string) bool { return name == readmeTmplFile })
+}
+
+// planAssignments returns the assignments to include in the lab plan, by order.
+// These are the active labs with at least one readme_tmpl.md file.
+func planAssignments() (map[int]*AssignmentInfo, error) {
+	labs, err := activeLabs()
+	if err != nil {
+		return nil, err
+	}
+	assignments := make(map[int]*AssignmentInfo)
+	labByOrder := make(map[int]string)
+	for _, lab := range labs {
+		templates, err := readmeTemplates(lab)
+		if err != nil {
+			return nil, err
+		}
+		if len(templates) == 0 {
+			continue
+		}
+		assignment, err := parseAssignment(filepath.Join(labPath(lab), assignmentFile))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", lab, err)
+		}
+		if other, found := labByOrder[assignment.Order]; found {
+			return nil, fmt.Errorf("%s and %s have the same order (%d) in %s", other, lab, assignment.Order, assignmentFile)
+		}
+		assignment.CourseOrg = course()
+		assignments[assignment.Order] = assignment
+		labByOrder[assignment.Order] = lab
+	}
+	return assignments, nil
+}
+
+func writeLabPlan(assignments map[int]*AssignmentInfo) error {
+	labPlan := mustExecute(parseTemplate("labplan", labPlanTemplate), assignments)
+	return os.WriteFile(filepath.Join(gitRoot, "website", "lab-plan.md"), []byte(labPlan), 0o644)
 }
 
 func generateReadme(repo string, labs map[string][]string) map[int]*AssignmentInfo {
@@ -258,6 +341,14 @@ var funcMap = template.FuncMap{
 		heading = linkRegExp.ReplaceAllString(heading, "$1")
 		// Escape & to \& for markdown link text
 		return strings.ReplaceAll(heading, "&", "\\&")
+	},
+	// firstAssignment returns the assignment with the lowest order, or a placeholder
+	// with the course's name and year if there are no assignments.
+	"firstAssignment": func(assignments map[int]*AssignmentInfo) *AssignmentInfo {
+		if len(assignments) == 0 {
+			return &AssignmentInfo{Year: year(), CourseOrg: course()}
+		}
+		return assignments[slices.Min(slices.Collect(maps.Keys(assignments)))]
 	},
 	"inc": func(i int) int {
 		return i + 1
