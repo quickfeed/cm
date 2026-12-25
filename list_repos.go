@@ -43,12 +43,15 @@ func listRepos(args []string) {
 	}
 }
 
+// maxRepos is the maximum number of repositories to fetch; gh only fetches 30 by default.
+const maxRepos = "10000"
+
 // getRepositories returns a list of repositories for the given organization.
 // It uses the GitHub CLI command to fetch the repositories with the following command:
 //
-//	gh repo list <org> --limit 100 --json name,url
+//	gh repo list <org> --limit 10000 --json name,url
 func getRepositories(org string) ([]repositoryInfo, error) {
-	repos, err := runCommandWithOutput[[]repositoryInfo](gitRoot, "gh", "repo", "list", org, "--limit", "100", "--json", "name,url")
+	repos, err := runCommandWithOutput[[]repositoryInfo](gitRoot, "gh", "repo", "list", org, "--limit", maxRepos, "--json", "name,url")
 	if err != nil {
 		exitErr(err, "Error fetching repositories")
 	}
