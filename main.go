@@ -22,6 +22,8 @@ const (
 	addLintCheckersCmd    = "add-lint-checkers"
 	addMainTestsCmd       = "add-main-tests"
 	convertYamlToJSONCmd  = "convert-yaml-to-json"
+	syncCmd               = "sync"
+	copySolutionsCmd      = "copy-solutions"
 	helpCmd               = "help"
 )
 
@@ -104,6 +106,16 @@ func getCommands() map[string]Command {
 			Description: "Convert assignment.yml/yaml files to assignment.json",
 			FlagUsage:   "",
 			Function:    convertYamlToJSON,
+		},
+		syncCmd: {
+			Description: "Generate and sync labs and website to the per-year repositories",
+			FlagUsage:   "[-dry-run] [-no-gen] -assignments|-tests|-website [<lab1> <lab2>|all]",
+			Function:    syncRepos,
+		},
+		copySolutionsCmd: {
+			Description: "Copy solution files to a student repository",
+			FlagUsage:   `-labs "<lab1> <lab2>"|all [-repo <repo-name>]`,
+			Function:    copySolutions,
 		},
 		helpCmd: {
 			Description: "Show help for commands",

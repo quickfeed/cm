@@ -34,7 +34,13 @@
 //
 //	cm gen-readme -labs all
 //	cm gen-tests -labs "lab1 lab2"
-//	cm update-doc-tags -repo assignments
+//
+// Generating and syncing course materials to the per-year repositories:
+//
+//	cm sync -assignments lab1 lab2
+//	cm sync -tests lab1 lab2
+//	cm sync -website
+//	cm sync -dry-run -assignments -tests all
 //
 // The -labs flag selects active labs, that is, top-level directories with an
 // assignment.json file. The special name "all" selects every active lab.
@@ -63,16 +69,17 @@
 //
 // The tool expects a specific repository structure:
 //
-//	<course-repo>/           # Main course repository
-//	├── .env                 # Environment variables
-//	├── assignments/         # Assignment templates
-//	├── tests/               # Test files
-//	├── website/             # Course website content
-//	└── <year>/              # Year-specific repositories
-//	    ├── assignments/     # Published assignments
-//	    ├── student-repos/   # Cloned student repositories
-//	    ├── tests/           # Published tests
-//	    └── <website-repo>/  # Published website (e.g., dat520.github.io)
+//	<parent>/
+//	├── <course-repo>/            # Main course repository
+//	│   ├── .env                  # Environment variables
+//	│   ├── .rsync-filter-<repo>  # Files to sync to assignments, tests, and website
+//	│   ├── <lab>/                # Lab with assignment.json, handout, solution, and tests
+//	│   └── website/              # Course website content
+//	└── <year>/                   # Per-year repositories
+//	    ├── assignments/          # Published assignments
+//	    ├── tests/                # Published tests
+//	    ├── website/              # Published website (e.g., dat520.github.io)
+//	    └── student-repos/        # Cloned student repositories
 //
 // For more information, see the QuickFeed documentation.
 package main
