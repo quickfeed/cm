@@ -33,7 +33,7 @@ type AssignmentInfo struct {
 	HoursMin      int
 	HoursMax      int
 	Effort        string // replaces the HoursMin-HoursMax
-	// defaults to $COURSE $NAME
+	// defaults to $COURSE $COURSE_NAME
 	Subject string
 	// defaults to defaultGrading
 	Grading string

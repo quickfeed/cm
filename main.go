@@ -40,7 +40,7 @@ func getCommands() map[string]Command {
 	return map[string]Command{
 		initEnvCmd: {
 			Description: "Initialize environment variables for the course",
-			FlagUsage:   "-year <year> -name <course-name> [-course <course-code>] [-discord-join-url <url>] [-bot-user <username>]",
+			FlagUsage:   "-year <year> -course-name <course-name> [-course <course-code>] [-discord-join-url <url>] [-bot-user <username>]",
 			Function:    initEnv,
 		},
 		initJustfileCmd: {

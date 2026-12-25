@@ -26,7 +26,7 @@ func setupCourse(t *testing.T, files map[string]string) {
 	gitRoot = filepath.Join(t.TempDir(), "course")
 
 	t.Setenv("COURSE", "dat520")
-	t.Setenv("NAME", "Distributed Systems")
+	t.Setenv("COURSE_NAME", "Distributed Systems")
 	t.Setenv("YEAR", "2026")
 	t.Setenv("COURSE_ORG", "dat520-2026")
 	t.Setenv("LAB_PATTERN", "")

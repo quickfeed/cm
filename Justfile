@@ -21,7 +21,7 @@ cm := "go tool -modfile=tools.mod cm"
 @tools:
     brew install gh golangci-lint just rsync
 
-# Create the .env file, e.g.: just env -year 2026 -course dat520 -name "Distributed Systems"
+# Create the .env file, e.g.: just env -year 2026 -course dat520 -course-name "Distributed Systems"
 @env +flags:
     {{cm}} init-env "$@"
 

@@ -33,7 +33,7 @@ go mod init -modfile=tools.mod cm
 go get -tool -modfile=tools.mod github.com/quickfeed/cm
 alias cm="go tool -modfile=tools.mod cm"
 
-cm init-env -year 2026 -course dat520 -name "Distributed Systems"
+cm init-env -year 2026 -course dat520 -course-name "Distributed Systems"
 cm init-repos
 cm init-justfile    # optional
 ```
@@ -47,7 +47,7 @@ This pins the version of `cm` in `tools.mod`; commit it along with `.env`.
 | ------------------ | ------------------------------------------------ | ------------------- |
 | `YEAR`             | Course year                                      | required            |
 | `COURSE`           | Course code                                      | required            |
-| `NAME`             | Course name                                      | required            |
+| `COURSE_NAME`      | Course name                                      | required            |
 | `COURSE_ORG`       | GitHub organization                              | `$COURSE-$YEAR`     |
 | `WEBSITE_REPO`     | Website repository in the `$COURSE` organization | `$COURSE.github.io` |
 | `BOT_USER`         | Help bot username                                | `helpbot`           |
