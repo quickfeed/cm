@@ -39,7 +39,11 @@ func generateLintCheckers(labs []string) error {
 			fmt.Printf("Skipping %s (lint disabled in assignment.json)\n", lab)
 			continue
 		}
-		if !hasNonTestGoFiles(dir) {
+		hasGoFiles, err := hasNonTestGoFiles(lab)
+		if err != nil {
+			return err
+		}
+		if !hasGoFiles {
 			fmt.Printf("Skipping %s (no non-test Go files found)\n", lab)
 			continue
 		}
@@ -74,28 +78,13 @@ func isLintDisabled(dir string) bool {
 	return assignment.DisableLint
 }
 
-// hasNonTestGoFiles checks if the given directory or its subdirectories contain any non-test Go files.
-// Returns true if at least one .go file is found that doesn't end with "_test.go".
-func hasNonTestGoFiles(dir string) bool {
-	var found bool
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil // continue walking even if there's an error with a specific file/dir
-		}
-		if d.IsDir() {
-			return nil // continue into subdirectories
-		}
-		name := d.Name()
-		if filepath.Ext(name) == ".go" && !strings.HasSuffix(name, "_test.go") {
-			found = true
-			return filepath.SkipAll // stop walking once we find a non-test Go file
-		}
-		return nil
+// hasNonTestGoFiles returns true if the given lab contains at least one .go file
+// that doesn't end with "_test.go", ignoring directories not searched by labFiles.
+func hasNonTestGoFiles(lab string) (bool, error) {
+	files, err := labFiles(lab, func(name string) bool {
+		return filepath.Ext(name) == ".go" && !strings.HasSuffix(name, "_test.go")
 	})
-	if err != nil {
-		return false
-	}
-	return found
+	return len(files) > 0, err
 }
 
 type GoTemplateConfig struct {

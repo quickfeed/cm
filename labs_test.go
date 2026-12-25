@@ -161,6 +161,10 @@ func (r *Registry) PrintTestInfo() {
 		"7bench/readme_tmpl.md":  readme,
 		"7bench/tests.json":      oldTests,
 
+		// no Go code outside of ignored directories
+		"7bench/.old/x.go":           "package x\n",
+		"7bench/node_modules/x/x.go": "package x\n",
+
 		"3paxos/assignment.json":  assignmentJSON(3, "3paxos"),
 		"3paxos/readme_tmpl.md":   readme,
 		"3paxos/paxos.go":         "package paxos\n",
