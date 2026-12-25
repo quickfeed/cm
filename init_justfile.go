@@ -86,18 +86,30 @@ func writeJustfile(force bool) error {
 
 // findJustfile returns the name of the Justfile in the course repository, or the default
 // name if there is none. The just command ignores case and accepts a leading dot,
-// but fails if there is more than one candidate.
+// but fails if there is more than one candidate. A symbolic link is rejected,
+// since writing to it would change a file that may be outside the repository.
 func findJustfile() (string, error) {
 	entries, err := os.ReadDir(gitRoot)
 	if err != nil {
 		return "", err
 	}
+	var found []string
 	for _, entry := range entries {
-		if strings.EqualFold(strings.TrimPrefix(entry.Name(), "."), justfileName) {
-			return entry.Name(), nil
+		if !strings.EqualFold(strings.TrimPrefix(entry.Name(), "."), justfileName) {
+			continue
 		}
+		if !entry.Type().IsRegular() {
+			return "", fmt.Errorf("%s is not a regular file", filepath.Join(gitRoot, entry.Name()))
+		}
+		found = append(found, entry.Name())
 	}
-	return justfileName, nil
+	switch len(found) {
+	case 0:
+		return justfileName, nil
+	case 1:
+		return found[0], nil
+	}
+	return "", fmt.Errorf("found multiple Justfiles in %s: %s; keep only one", gitRoot, strings.Join(found, " "))
 }
 
 // removedRecipes returns the recipes in the old Justfile that would no longer be available

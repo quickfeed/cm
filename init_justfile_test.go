@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -105,4 +107,40 @@ func TestWriteJustfile(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFindJustfileInvalid(t *testing.T) {
+	const outside = "outside\n"
+	t.Run("Multiple", func(t *testing.T) {
+		setupCourse(t, map[string]string{"Justfile": oldJustfile, ".justfile": oldJustfile})
+		git(t, "init", "-q")
+		git(t, "add", ".")
+		git(t, "commit", "-qm", "initial")
+		if err := writeJustfile(true); err == nil || !strings.Contains(err.Error(), "multiple") {
+			t.Errorf("writeJustfile() error = %v, want multiple files error", err)
+		}
+		for file, content := range readFiles(t, gitRoot) {
+			if content != oldJustfile {
+				t.Errorf("%s was changed", file)
+			}
+		}
+	})
+	t.Run("Symlink", func(t *testing.T) {
+		setupCourse(t, map[string]string{"../shared.just": outside})
+		if err := os.MkdirAll(gitRoot, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("../shared.just", filepath.Join(gitRoot, justfileName)); err != nil {
+			t.Fatal(err)
+		}
+		git(t, "init", "-q")
+		git(t, "add", ".")
+		git(t, "commit", "-qm", "initial")
+		if err := writeJustfile(true); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Errorf("writeJustfile() error = %v, want not a regular file error", err)
+		}
+		if got := readFiles(t, filepath.Dir(gitRoot))["shared.just"]; got != outside {
+			t.Errorf("symlink target was changed to %q", got)
+		}
+	})
 }
