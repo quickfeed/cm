@@ -32,9 +32,13 @@
 //
 // Generating course materials:
 //
-//	cm gen-readme
-//	cm gen-tests-json -labs lab1
+//	cm gen-readme -labs all
+//	cm gen-tests -labs "lab1 lab2"
 //	cm update-doc-tags -repo assignments
+//
+// The -labs flag selects active labs, that is, top-level directories with an
+// assignment.json file. The special name "all" selects every active lab.
+// Hidden directories, such as a local archive of old labs, are never searched.
 //
 // # Commands
 //
@@ -53,6 +57,7 @@
 //	WEBSITE_REPO - Website repository name (defaults to COURSE.github.io)
 //	BOT_USER - Help bot username (defaults to "helpbot")
 //	DISCORD_JOIN_URL - Discord server join URL (optional)
+//	LAB_PATTERN - Glob pattern for names of active labs, e.g., "[1-9]*" (optional)
 //
 // # Repository Structure
 //

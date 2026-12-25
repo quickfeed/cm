@@ -16,6 +16,7 @@ const (
 	updateDocTagsCmd      = "update-doc-tags"
 	removeSolutionTagsCmd = "remove-solution-tags"
 	genReadmeCmd          = "gen-readme"
+	genTestsCmd           = "gen-tests"
 	genTestsJSONCmd       = "gen-tests-json"
 	renameLegacyTestsCmd  = "rename-tests"
 	addLintCheckersCmd    = "add-lint-checkers"
@@ -71,12 +72,17 @@ func getCommands() map[string]Command {
 		},
 		genReadmeCmd: {
 			Description: "Generate README.md files from readme_tmpl.md templates",
-			FlagUsage:   "",
+			FlagUsage:   `[-labs "<lab1> <lab2>"|all]`,
 			Function:    genReadme,
+		},
+		genTestsCmd: {
+			Description: "Generate linter tests, main tests, and tests.json files for labs",
+			FlagUsage:   `[-view] -labs "<lab1> <lab2>"|all`,
+			Function:    genTests,
 		},
 		genTestsJSONCmd: {
 			Description: "Generate tests.json files for lab assignments",
-			FlagUsage:   "[-view] -labs <lab1>",
+			FlagUsage:   `[-view] -labs "<lab1> <lab2>"|all`,
 			Function:    genTestsJSON,
 		},
 		renameLegacyTestsCmd: {
@@ -86,12 +92,12 @@ func getCommands() map[string]Command {
 		},
 		addLintCheckersCmd: {
 			Description: "Add linter test files to specified lab folder",
-			FlagUsage:   "-labs <lab1>",
+			FlagUsage:   `-labs "<lab1> <lab2>"|all`,
 			Function:    addLintCheckers,
 		},
 		addMainTestsCmd: {
 			Description: "Add main test files to directories with existing test files",
-			FlagUsage:   "",
+			FlagUsage:   `[-labs "<lab1> <lab2>"|all]`,
 			Function:    addMainTests,
 		},
 		convertYamlToJSONCmd: {

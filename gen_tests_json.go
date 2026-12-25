@@ -19,7 +19,9 @@ const (
 // testCommands holds the test commands for supported languages.
 // The language key should be lowercase.
 var testCommands = map[string]string{
-	"go": "go test -v -tags solution ./...",
+	// The -run flag matches no tests; packages without a score registry
+	// would otherwise run their tests, despite SCORE_INIT being set.
+	"go": "go test -v -tags solution -run ^$ ./...",
 	"c#": "dotnet -v",
 }
 
@@ -69,7 +71,7 @@ func formatCompactJSON(scores []score) ([]byte, error) {
 
 func genTestsJSON(args []string) {
 	fs := flag.NewFlagSet(genTestsJSONCmd, flag.ExitOnError)
-	labs := fs.String("labs", "", "Lab folders to generate tests.json for (space separated)")
+	labsFlag := fs.String("labs", "", labsFlagUsage)
 	view := fs.Bool("view", false, "Show the JSON output of the generated tests.json file")
 	runnerLang := fs.String("runner", "go", "Test runner's programming language (default: go)")
 
@@ -77,68 +79,87 @@ func genTestsJSON(args []string) {
 		exitErr(err, "Error parsing flags")
 	}
 
-	lang := strings.ToLower(*runnerLang)
+	labs, err := labsFromFlag(*labsFlag)
+	if err != nil {
+		exitErr(err, errMsg)
+	}
+	if err := generateTestsJSON(labs, *runnerLang, *view); err != nil {
+		exitErr(err, errMsg)
+	}
+}
+
+// generateTestsJSON generates the tests.json file for each of the given labs.
+// It returns an error if the tests of a lab cannot be compiled or initialized,
+// in which case the lab's existing tests.json file is left untouched.
+func generateTestsJSON(labs []string, runnerLang string, view bool) error {
+	lang := strings.ToLower(runnerLang)
 	testRunnerCmd, ok := testCommands[lang]
 	if !ok {
 		languages := slices.Collect(maps.Keys(testCommands))
-		exitErr(fmt.Errorf("unsupported language %q, supported languages are: %v", lang, languages), errMsg)
+		return fmt.Errorf("unsupported language %q, supported languages are: %v", lang, languages)
 	}
+	// We run the test command with the SCORE_INIT environment variable set to 1,
+	// which will avoid running the tests and only initialize the score objects.
+	if err := os.Setenv("SCORE_INIT", "1"); err != nil {
+		return err
+	}
+	defer os.Unsetenv("SCORE_INIT")
 
-	for dir := range strings.SplitSeq(*labs, " ") {
-		if !exists(courseRepoPath(dir)) {
-			exitErr(fmt.Errorf("directory %q does not exist", dir), errMsg)
+	for _, lab := range labs {
+		dir := labPath(lab)
+		file := filepath.Join(dir, testsJSONFile)
+
+		if lang == "go" {
+			goFiles, err := labFiles(lab, func(name string) bool { return filepath.Ext(name) == ".go" })
+			if err != nil {
+				return err
+			}
+			if len(goFiles) == 0 {
+				// go test fails if there are no packages
+				if err := removeTestsJSON(lab, file); err != nil {
+					return err
+				}
+				continue
+			}
 		}
-		// We can should run the test command with the SCORE_INIT environment variable set to 1,
-		// which will avoid running the tests and only initialize the score objects.
-		if err := os.Setenv("SCORE_INIT", "1"); err != nil {
-			exitErr(err, errMsg)
-		}
+
 		// Annoyingly, we need to run this with both -v and ./... to get the JSON output.
 		// The ./... because some labs contain several subdirectories with tests.
 		// Running without the -v flag, it will suppress the output and we won't get the JSON.
-		scoreList, err := runCommandWithOutput[[]score](courseRepoPath(dir), strings.Split(testRunnerCmd, " ")...)
+		scoreList, err := runCommandWithOutput[[]score](dir, strings.Split(testRunnerCmd, " ")...)
 		if err != nil {
-			fmt.Printf("Error running %q for %s: %v\n", testRunnerCmd, dir, err)
-			fmt.Printf("You may want to run %q manually to debug the issue.\n", testRunnerCmd)
-			// Try to process the scores anyway; this will allow us to generate a tests.json
-			// file even if the command fails. This is usually fine since the empty score
-			// objects that we need are usually printed at the start of the test output.
-			// The exception could be if there was a compile error or panic situation.
+			return fmt.Errorf("%q failed for %s: %w (run it manually in the lab directory with SCORE_INIT=1 to debug)", testRunnerCmd, lab, err)
 		}
-
-		// Skip generating tests.json if there are no tests
 		if len(scoreList) == 0 {
-			fmt.Printf("No tests found for %s, skipping %s generation\n", dir, testsJSONFile)
+			if err := removeTestsJSON(lab, file); err != nil {
+				return err
+			}
 			continue
 		}
 
 		scoreList = deduplicateScores(scoreList)
-
-		// Write the scores to tests.json
-		file := filepath.Join(courseRepoPath(dir), testsJSONFile)
-		f, err := os.Create(file)
-		if err != nil {
-			exitErr(err, errMsg)
-		}
-		defer f.Close()
-
 		// Use custom formatter to keep each test entry on a single line
 		jsonData, err := formatCompactJSON(scoreList)
 		if err != nil {
-			exitErr(err, errMsg)
+			return err
 		}
-		if _, err := f.Write(jsonData); err != nil {
-			exitErr(err, errMsg)
+		if err := os.WriteFile(file, jsonData, 0o644); err != nil {
+			return err
 		}
-		fmt.Printf("Generated %s for %s\n", testsJSONFile, courseRepoPath(dir))
-		if *view {
-			for _, s := range scoreList {
-				jsonData, err := json.Marshal(s)
-				if err != nil {
-					continue
-				}
-				fmt.Println(string(jsonData))
-			}
+		fmt.Printf("Generated %s for %s\n", testsJSONFile, lab)
+		if view {
+			fmt.Print(string(jsonData))
 		}
 	}
+	return nil
+}
+
+// removeTestsJSON removes an outdated tests.json file from a lab without tests.
+func removeTestsJSON(lab, file string) error {
+	fmt.Printf("No tests found for %s, skipping %s generation\n", lab, testsJSONFile)
+	if !exists(file) {
+		return nil
+	}
+	fmt.Printf("Removing outdated %s from %s\n", testsJSONFile, lab)
+	return os.Remove(file)
 }

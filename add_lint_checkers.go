@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"flag"
@@ -16,26 +17,38 @@ import (
 
 func addLintCheckers(args []string) {
 	fs := flag.NewFlagSet(addLintCheckersCmd, flag.ExitOnError)
-	var labs string
-	fs.StringVar(&labs, "labs", "", "Lab folders to add linter tests to (space separated)")
+	labsFlag := fs.String("labs", "", labsFlagUsage)
 
 	if err := fs.Parse(args); err != nil {
 		exitErr(err, "Error parsing flags")
 	}
-	for dir := range strings.SplitSeq(labs, " ") {
+	labs, err := labsFromFlag(*labsFlag)
+	if err != nil {
+		exitErr(err, "Error selecting labs")
+	}
+	if err := generateLintCheckers(labs); err != nil {
+		exitErr(err, "Error generating linter test")
+	}
+}
+
+// generateLintCheckers adds or updates the linter_qf_test.go file in the given labs.
+func generateLintCheckers(labs []string) error {
+	for _, lab := range labs {
+		dir := labPath(lab)
 		if isLintDisabled(dir) {
-			fmt.Printf("Skipping %s (lint disabled in assignment.json)\n", dir)
+			fmt.Printf("Skipping %s (lint disabled in assignment.json)\n", lab)
 			continue
 		}
 		if !hasNonTestGoFiles(dir) {
-			fmt.Printf("Skipping %s (no non-test Go files found)\n", dir)
+			fmt.Printf("Skipping %s (no non-test Go files found)\n", lab)
 			continue
 		}
 		fmt.Printf("Updating %q in %s\n", lintFile, courseRepoPath(dir))
 		if err := generateGoFromTemplate(dir, lintFile, lintTmplFile, linterTmplFS); err != nil {
-			exitErr(err, "Error generating linter test")
+			return err
 		}
 	}
+	return nil
 }
 
 // Assignment represents the structure of assignment.json file
@@ -107,33 +120,37 @@ func firstPathElem(path string) string {
 }
 
 func generateGoFromTemplate(dir, file, tmplFile string, tmplFS fs.FS) error {
-	path := filepath.Join(dir, file)
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
 	tmpl, err := template.ParseFS(tmplFS, tmplFile)
 	if err != nil {
 		return err
 	}
-	config := &GoTemplateConfig{
-		Package: packageName(dir),
-		Lab:     firstPathElem(dir),
+	relDir, err := filepath.Rel(gitRoot, dir)
+	if err != nil {
+		return err
 	}
-	return tmpl.Execute(f, config)
+	config := &GoTemplateConfig{
+		Package: packageName(dir, file),
+		Lab:     firstPathElem(relDir),
+	}
+	var b bytes.Buffer
+	if err := tmpl.Execute(&b, config); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, file), b.Bytes(), 0o644)
 }
 
-// packageName returns the package name of the first Go file in the given directory.
+// packageName returns the package name of the first Go file in the given directory,
+// ignoring the generated file, since it may have an outdated package name.
 // If no Go files are found, the base directory name is returned.
 // If the directory name starts with a number, it's prefixed with "lab".
-func packageName(dir string) string {
+func packageName(dir, generatedFile string) string {
 	noPkg := ensureValidPackageName(filepath.Base(dir))
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return noPkg
 	}
 	for _, entry := range entries {
-		if filepath.Ext(entry.Name()) == ".go" {
+		if filepath.Ext(entry.Name()) == ".go" && entry.Name() != generatedFile {
 			filePath := filepath.Join(dir, entry.Name())
 			fset := token.NewFileSet()
 			// parse only the package clause of the file
