@@ -1,5 +1,5 @@
-# Generic Justfile for QuickFeed courses. Copy it to the root of the course repository
-# and keep course-specific recipes in course.just, which is imported if it exists.
+# Generic Justfile for QuickFeed courses, created by 'cm init-justfile'. Do not edit;
+# 'just update-cm' replaces this file. Add course-specific recipes to course.just.
 # Settings for the course are in .env. Recipes with labs accept one or more labs, or "all".
 set dotenv-load
 set positional-arguments
@@ -12,14 +12,10 @@ cm := "go tool -modfile=tools.mod cm"
 @default:
     just --list
 
-# Set up the cm tool in a dedicated tools.mod file. Do only once.
-@setup:
-    go mod init -modfile=tools.mod cm
-    go get -tool -modfile=tools.mod github.com/quickfeed/cm
-
-# Update the cm tool to the latest version.
+# Update the cm tool to the latest version, along with this Justfile.
 @update-cm:
     go get -tool -modfile=tools.mod github.com/quickfeed/cm@latest
+    {{cm}} init-justfile -force
 
 # Install the required tools.
 @tools:
