@@ -52,8 +52,8 @@ func walkRepo(path string) error {
 }
 
 var (
-	negativeSolutionTag = []byte("//go:build !solution\n")
-	positiveSolutionTag = []byte("//go:build solution\n")
+	negativeSolutionTag = []byte("//go:build !solution")
+	positiveSolutionTag = []byte("//go:build solution")
 )
 
 func removeSolutionTag(file string) error {
@@ -64,7 +64,8 @@ func removeSolutionTag(file string) error {
 
 	start, end := 0, 0 // position of the tag's line
 	for line := range bytes.Lines(content) {
-		if bytes.Equal(line, negativeSolutionTag) || bytes.Equal(line, positiveSolutionTag) {
+		tag := bytes.TrimRight(line, "\r\n")
+		if bytes.Equal(tag, negativeSolutionTag) || bytes.Equal(tag, positiveSolutionTag) {
 			end = start + len(line)
 			break
 		}
@@ -77,6 +78,7 @@ func removeSolutionTag(file string) error {
 	fmt.Printf("Removing solution build tag from %s\n", lastDirFile(file))
 	// remove the solution tag, along with the following empty line, if any,
 	// and write the updated content back to the file
-	rest := bytes.TrimPrefix(content[end:], []byte("\n"))
+	rest := bytes.TrimPrefix(content[end:], []byte("\r"))
+	rest = bytes.TrimPrefix(rest, []byte("\n"))
 	return os.WriteFile(file, append(content[:start:start], rest...), 0o644)
 }

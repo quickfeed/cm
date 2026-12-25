@@ -17,6 +17,9 @@ func TestRemoveSolutionTag(t *testing.T) {
 		{name: "BelowComment", content: "// License\n\n//go:build solution\n\npackage a\n", want: "// License\n\npackage a\n"},
 		{name: "NoEmptyLine", content: "//go:build solution\npackage a\n", want: "package a\n"},
 		{name: "EndOfFile", content: "package a\n//go:build solution\n", want: "package a\n"},
+		{name: "WindowsLineEndings", content: "// License\r\n\r\n//go:build !solution\r\n\r\npackage a\r\n", want: "// License\r\n\r\npackage a\r\n"},
+		{name: "EndOfFileNoNewline", content: "package a\n//go:build solution", want: "package a\n"},
+		{name: "OtherTag", content: "//go:build solution && linux\n\npackage a\n", want: "//go:build solution && linux\n\npackage a\n"},
 		{name: "NoTag", content: "// License\n\npackage a\n", want: "// License\n\npackage a\n"},
 	}
 	for _, tt := range tests {
